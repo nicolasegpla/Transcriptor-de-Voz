@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transcriptor de Voz en Vivo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 30px;
+            padding: 40px;
+            width: 100%;
+            max-width: 800px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+
+        .mic-button-container {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        .mic-button {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: none;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-size: 48px;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .mic-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 15px 40px rgba(102, 126, 234, 0.6);
+        }
+
+        .mic-button:active {
+            transform: scale(0.95);
+        }
+
+        .mic-button.listening {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(245, 87, 108, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 30px rgba(245, 87, 108, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(245, 87, 108, 0);
+            }
+        }
+
+        .mic-button::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+
+        .mic-button:active::before {
+            width: 300px;
+            height: 300px;
+        }
+
+        .status {
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 1.2em;
+            color: #555;
+            font-weight: 500;
+            min-height: 30px;
+        }
+
+        .status.listening {
+            color: #f5576c;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.5; }
+        }
+
+        .transcription-box {
+            background: #f8f9fa;
+            border-radius: 20px;
+            padding: 25px;
+            min-height: 200px;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 2px solid #e9ecef;
+            transition: border-color 0.3s;
+        }
+
+        .transcription-box.listening {
+            border-color: #f5576c;
+            background: #fff5f5;
+        }
+
+        .transcription-box:empty::before {
+            content: 'El texto transcrito aparecerá aquí...';
+            color: #adb5bd;
+            font-style: italic;
+        }
+
+        .interim-text {
+            color: #999;
+            font-style: italic;
+        }
+
+        .final-text {
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 25px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-secondary {
+            background: #e9ecef;
+            color: #495057;
+        }
+
+        .btn-secondary:hover {
+            background: #dee2e6;
+            transform: translateY(-2px);
+        }
+
+        .btn-danger {
+            background: #ff6b6b;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #fa5252;
+            transform: translateY(-2px);
+        }
+
+        .btn-success {
+            background: #51cf66;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #40c057;
+            transform: translateY(-2px);
+        }
+
+        .language-selector {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .language-selector label {
+            color: #555;
+            font-weight: 500;
+            margin-right: 10px;
+        }
+
+        .language-selector select {
+            padding: 10px 20px;
+            border-radius: 20px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #333;
+            font-size: 1em;
+            cursor: pointer;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .language-selector select:focus {
+            border-color: #764ba2;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 15px;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        .error-message {
+            background: #ffe3e3;
+            color: #c92a2a;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: none;
+            text-align: center;
+        }
+
+        .error-message.show {
+            display: block;
+            animation: shake 0.5s;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .confidence-indicator {
+            margin-top: 10px;
+            height: 6px;
+            background: #e9ecef;
+            border-radius: 3px;
+            overflow: hidden;
+            display: none;
+        }
+
+        .confidence-indicator.show {
+            display: block;
+        }
+
+        .confidence-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #51cf66 0%, #ffd43b 50%, #ff6b6b 100%);
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 25px;
+            }
+            
+            h1 {
+                font-size: 1.8em;
+            }
+            
+            .mic-button {
+                width: 100px;
+                height: 100px;
+                font-size: 40px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎙️ Transcriptor de Voz</h1>
+        <p class="subtitle">Habla y convierte tu voz a texto en tiempo real</p>
+        
+        <div class="error-message" id="errorMessage"></div>
+        
+        <div class="language-selector">
+            <label for="language">Idioma:</label>
+            <select id="language">
+                <option value="es-ES">🇪🇸 Español (España)</option>
+                <option value="es-MX">🇲🇽 Español (México)</option>
+                <option value="en-US">🇺🇸 English (US)</option>
+                <option value="en-GB">🇬🇧 English (UK)</option>
+                <option value="fr-FR">🇫🇷 Français</option>
+                <option value="de-DE">🇩🇪 Deutsch</option>
+                <option value="it-IT">🇮🇹 Italiano</option>
+                <option value="pt-BR">🇧🇷 Português (Brasil)</option>
+                <option value="ca-ES">Català</option>
+                <option value="gl-ES">Galego</option>
+            </select>
+        </div>
+
+        <div class="mic-button-container">
+            <button class="mic-button" id="micButton">🎤</button>
+        </div>
+
+        <div class="status" id="status">Presiona el micrófono para comenzar</div>
+
+        <div class="transcription-box" id="transcriptionBox">
+            <div class="final-text" id="finalText"></div>
+            <div class="interim-text" id="interimText"></div>
+        </div>
+
+        <div class="confidence-indicator" id="confidenceIndicator">
+            <div class="confidence-bar" id="confidenceBar"></div>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-secondary" id="copyBtn" disabled>
+                📋 Copiar
+            </button>
+            <button class="btn btn-secondary" id="downloadBtn" disabled>
+                💾 Descargar
+            </button>
+            <button class="btn btn-danger" id="clearBtn" disabled>
+                🗑️ Limpiar
+            </button>
+        </div>
+
+        <div class="stats">
+            <div class="stat-item">
+                <div class="stat-value" id="wordCount">0</div>
+                <div class="stat-label">Palabras</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="charCount">0</div>
+                <div class="stat-label">Caracteres</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="timeCount">00:00</div>
+                <div class="stat-label">Duración</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ─── State ───────────────────────────────────────────────────────────────
+        let isRecording = false;
+        let finalTranscript = '';
+        let startTime = null;
+        let timerInterval = null;
+        let totalTimeInSeconds = 0;
+        
+        let recognition = null;
+        let ignoreOnEnd = false;
+
+        // ─── DOM References ───────────────────────────────────────────────────────
+        const micButton = document.getElementById('micButton');
+        const status = document.getElementById('status');
+        const finalText = document.getElementById('finalText');
+        const interimText = document.getElementById('interimText');
+        const transcriptionBox = document.getElementById('transcriptionBox');
+        const languageSelect = document.getElementById('language');
+        const errorMessage = document.getElementById('errorMessage');
+        const copyBtn = document.getElementById('copyBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const wordCount = document.getElementById('wordCount');
+        const charCount = document.getElementById('charCount');
+        const timeCount = document.getElementById('timeCount');
+        const confidenceIndicator = document.getElementById('confidenceIndicator');
+        const confidenceBar = document.getElementById('confidenceBar');
+
+        // ─── Initialization ───────────────────────────────────────────────────────
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        window.addEventListener('load', () => {
+            if (!SpeechRecognition) {
+                showError('Tu navegador no soporta la API nativa de voz. Por favor, usa Google Chrome o Microsoft Edge.');
+                micButton.disabled = true;
+                return;
+            }
+            if (window.isSecureContext === false && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                showError('⚠️ ATENCIÓN: Estás accediendo por HTTP en una red local. El navegador bloqueará el micrófono por seguridad. Usa http://localhost:8123 o configura HTTPS.');
+            }
+            setupRecognition();
+        });
+
+        function setupRecognition() {
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+
+            recognition.onstart = () => {
+                isRecording = true;
+                setRecordingUI(true);
+                startTimer();
+                hideError();
+            };
+
+            recognition.onerror = (event) => {
+                if (event.error === 'no-speech') {
+                    ignoreOnEnd = true;
+                    showError('No se detectó voz. Acércate al micrófono.');
+                }
+                if (event.error === 'audio-capture') {
+                    ignoreOnEnd = true;
+                    showError('No se encontró un micrófono.');
+                }
+                if (event.error === 'not-allowed') {
+                    ignoreOnEnd = true;
+                    showError('Permiso denegado. Asegúrate de permitir el uso del micrófono y usar un contexto seguro (localhost).');
+                }
+            };
+
+            recognition.onend = () => {
+                if (ignoreOnEnd) {
+                    stopRecordingUI();
+                    return;
+                }
+                // If it wasn't manually stopped, restart it to keep listening continuously
+                if (isRecording) {
+                    try {
+                        recognition.start();
+                    } catch (e) {
+                        stopRecordingUI();
+                    }
+                } else {
+                    stopRecordingUI();
+                }
+            };
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let latestConfidence = 0;
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += (finalTranscript ? ' ' : '') + event.results[i][0].transcript;
+                        latestConfidence = event.results[i][0].confidence;
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+
+                finalText.textContent = finalTranscript;
+                interimText.textContent = interimTranscript;
+                
+                if (latestConfidence > 0) {
+                    showConfidence(latestConfidence);
+                }
+
+                // Auto-scroll
+                transcriptionBox.scrollTop = transcriptionBox.scrollHeight;
+                updateStats();
+                updateButtonStates();
+            };
+        }
+
+        // ─── Recording Controls ───────────────────────────────────────────────────
+
+        function startRecording() {
+            if (!recognition) return;
+            recognition.lang = languageSelect.value;
+            ignoreOnEnd = false;
+            try {
+                recognition.start();
+            } catch (err) {
+                console.error(err);
+                showError('El reconocimiento ya está iniciado o hubo un error.');
+            }
+        }
+
+        function stopRecording() {
+            if (!recognition) return;
+            isRecording = false;
+            recognition.stop();
+        }
+
+        function toggleRecording() {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        }
+
+        // ─── UI Helpers ───────────────────────────────────────────────────────────
+
+        function setRecordingUI(recording) {
+            if (recording) {
+                micButton.classList.add('listening');
+                transcriptionBox.classList.add('listening');
+                status.classList.add('listening');
+                status.textContent = '🔴 Grabando... Habla ahora';
+                micButton.textContent = '⏹️';
+            }
+            updateButtonStates();
+        }
+
+        function stopRecordingUI() {
+            isRecording = false;
+            micButton.classList.remove('listening');
+            transcriptionBox.classList.remove('listening');
+            status.classList.remove('listening');
+            status.textContent = 'Presiona el micrófono para comenzar';
+            micButton.textContent = '🎤';
+            interimText.textContent = '';
+            stopTimer();
+            updateButtonStates();
+        }
+
+        function showConfidence(value) {
+            confidenceIndicator.classList.add('show');
+            const percentage = Math.round(value * 100);
+            confidenceBar.style.width = percentage + '%';
+            
+            if (percentage > 85) {
+                confidenceBar.style.background = '#51cf66';
+            } else if (percentage > 60) {
+                confidenceBar.style.background = '#ffd43b';
+            } else {
+                confidenceBar.style.background = '#ff6b6b';
+            }
+        }
+
+        // ─── Stats & utilities ────────────────────────────────────────────────────
+
+        function updateStats() {
+            const text = finalTranscript.trim();
+            const words = text ? text.split(/\s+/).length : 0;
+            wordCount.textContent = words;
+            charCount.textContent = text.length;
+        }
+
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            startTime = Date.now();
+            timerInterval = setInterval(() => {
+                const elapsed = totalTimeInSeconds + Math.floor((Date.now() - startTime) / 1000);
+                const minutes = Math.floor(elapsed / 60).toString().padStart(2, '0');
+                const seconds = (elapsed % 60).toString().padStart(2, '0');
+                timeCount.textContent = `${minutes}:${seconds}`;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = null;
+            if (startTime) {
+                totalTimeInSeconds += Math.floor((Date.now() - startTime) / 1000);
+                startTime = null;
+            }
+        }
+
+        function updateButtonStates() {
+            const hasText = finalTranscript.trim().length > 0;
+            copyBtn.disabled = !hasText || isRecording;
+            downloadBtn.disabled = !hasText || isRecording;
+            clearBtn.disabled = !hasText || isRecording;
+        }
+
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.classList.add('show');
+            setTimeout(() => errorMessage.classList.remove('show'), 5000);
+        }
+
+        function hideError() {
+            errorMessage.classList.remove('show');
+        }
+
+        // ─── Event Listeners ──────────────────────────────────────────────────────
+
+        micButton.addEventListener('click', toggleRecording);
+
+        copyBtn.addEventListener('click', () => {
+            navigator.clipboard.writeText(finalTranscript.trim()).then(() => {
+                const originalText = copyBtn.innerHTML;
+                copyBtn.innerHTML = '✅ Copiado';
+                setTimeout(() => { copyBtn.innerHTML = originalText; }, 2000);
+            });
+        });
+
+        downloadBtn.addEventListener('click', () => {
+            const blob = new Blob([finalTranscript.trim()], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `transcripcion_${new Date().toISOString().slice(0, 10)}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        clearBtn.addEventListener('click', () => {
+            if (confirm('¿Estás seguro de que quieres borrar toda la transcripción?')) {
+                finalTranscript = '';
+                finalText.textContent = '';
+                interimText.textContent = '';
+                timeCount.textContent = '00:00';
+                totalTimeInSeconds = 0;
+                if (startTime) startTime = Date.now();
+                updateStats();
+                updateButtonStates();
+            }
+        });
+
+        // Keyboard shortcut: spacebar to toggle recording
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && e.target.tagName !== 'SELECT') {
+                e.preventDefault();
+                toggleRecording();
+            }
+        });
+    </script>
+</body>
+</html>
